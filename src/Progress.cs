@@ -57,53 +57,15 @@ partial class Viewer
 {
     readonly ProgressBar progress =
         new ProgressBar { Dock = DockStyle.Bottom, Height = 9, Visible = false, Maximum = 1000 };
-    readonly Timer monitor = new Timer { Interval = 1500 };
     UsbSession link;
-    bool checking, busy;
+    bool busy;
     int saved;
     Form enlarged;
-    [DllImport("kernel32.dll")]
-    static extern uint GetLogicalDrives();
     void SetupProgress()
     {
         Controls.Add(progress);
         progress.BringToFront();
         splitProgress();
-        monitor.Tick += async (s, e) =>
-        {
-            var current = link;
-            if (current == null || current.lost || current.drive == null || checking)
-                return;
-            if (worker != null && !worker.Alive)
-            {
-                Detach(current);
-                return;
-            }
-            uint drives = GetLogicalDrives();
-            if (drives != 0 && (drives & (1u << (current.drive[0] - 'A'))) == 0)
-            {
-                Detach(current);
-                return;
-            }
-            if (busy || !pending.IsCompleted)
-                return;
-            checking = true;
-            try
-            {
-                bool present = await Task.Run(() => current.optical ? Mavica.DiscPresent(current.drive)
-                                                                    : Mavica.Present(current.drive));
-                if (!IsDisposed && !busy && !present && current == link)
-                    Detach(current);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine(ex.Message);
-            }
-            finally
-            {
-                checking = false;
-            }
-        };
         FormClosing += (s, e) =>
         {
             if (busy)
@@ -116,7 +78,6 @@ partial class Viewer
         };
         FormClosed += (s, e) =>
         {
-            monitor.Dispose();
             StopWorker();
         };
     }
@@ -130,6 +91,7 @@ partial class Viewer
                 break;
             }
     }
+    // WM_DEVICECHANGE / DBT_DEVICEREMOVECOMPLETE: avoid polling idle optical drives.
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x219 && m.WParam.ToInt64() == 0x8004 && m.LParam != IntPtr.Zero && link != null &&
@@ -180,7 +142,6 @@ partial class Viewer
         if (current == null || current != link || IsDisposed)
             return;
         current.lost = true;
-        monitor.Stop();
         remove.Enabled = false;
         generation++;
         if (enlarged != null && !enlarged.IsDisposed)

@@ -238,7 +238,6 @@ partial class Viewer : Form
     }
     async Task LoadFolder(string dir)
     {
-        monitor.Stop();
         if (link != null)
             link.lost = true;
         StopWorker();
@@ -541,7 +540,6 @@ partial class Viewer : Form
         ClearList();
         BeginJob(current.optical ? (Lang.English ? "Reading disc…" : "ディスクを確認中…")
                                  : Lang.T("USB の目次を確認中…"));
-        monitor.Start();
         grid.Enabled = false;
         Action<string, byte[], int, Func<byte[]>> add = (name, data, total, original) =>
             Invoke(new Action(() =>
@@ -561,7 +559,6 @@ partial class Viewer : Form
                 {
                     info.Text = Lang.English ? "Insert a disc and open the drive again."
                                              : "ディスクを入れて、もう一度ドライブを開いてください。";
-                    monitor.Stop();
                     link = null;
                     StopWorker();
                     return;
@@ -626,7 +623,6 @@ partial class Viewer : Form
                             ex.GetBaseException().Message;
             if (grid.Items.Count == 0 && !current.lost)
             {
-                monitor.Stop();
                 link = null;
                 StopWorker();
             }
